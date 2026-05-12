@@ -1,0 +1,42 @@
+[
+    {
+        "merged": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-debug-34:/menu_bottom_nav_menu.xml.flat",
+        "source": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-main-36:/menu/bottom_nav_menu.xml"
+    },
+    {
+        "merged": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-debug-34:/color_nav_item_color.xml.flat",
+        "source": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-main-36:/color/nav_item_color.xml"
+    },
+    {
+        "merged": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-debug-34:/drawable_ic_profile.xml.flat",
+        "source": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-main-36:/drawable/ic_profile.xml"
+    },
+    {
+        "merged": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-debug-34:/layout_activity_main.xml.flat",
+        "source": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-main-36:/layout/activity_main.xml"
+    },
+    {
+        "merged": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-debug-34:/drawable_ic_finance.xml.flat",
+        "source": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-main-36:/drawable/ic_finance.xml"
+    },
+    {
+        "merged": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-debug-34:/drawable_ic_home.xml.flat",
+        "source": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-main-36:/drawable/ic_home.xml"
+    },
+    {
+        "merged": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-debug-34:/drawable_ic_schedule.xml.flat",
+        "source": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-main-36:/drawable/ic_schedule.xml"
+    },
+    {
+        "merged": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-debug-34:/drawable_ic_launcher.xml.flat",
+        "source": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-main-36:/drawable/ic_launcher.xml"
+    },
+    {
+        "merged": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-debug-34:/drawable_ic_grades.xml.flat",
+        "source": "/home/Ernest/.gradle/daemon/9.4.1/com.schoolhub.app-main-36:/drawable/ic_grades.xml"
+    },
+    {
+        "merged": "com.schoolhub.app-debug-34:/layout_activity_main.xml.flat",
+        "source": "com.schoolhub.app-main-36:/layout/activity_main.xml"
+    }
+]
