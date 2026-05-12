@@ -23,16 +23,35 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 public class MainActivity extends AppCompatActivity {
 
-    // Base URL — only used for the initial load
     private static final String URL_HOME = "https://iu.cmcu.edu.vn/congthongtin/Index.aspx#";
 
-    // Sidebar navigation via JS injection
-    // These call the site's own initMain() exactly like the sidebar does
-    private static final String JS_HOME     = "javascript:document.querySelector('.refeshtrangchu a.sidebar-menu-header').click();";
-    private static final String JS_GRADES   = "javascript:edu.system.initMain('#diemhoc','/modules/hoctap/html/diemhoc.html','458922CCB7064213A3D94F7511852261');";
-    private static final String JS_SCHEDULE = "javascript:edu.system.initMain('#lichhoc','/modules/thoikhoabieu/html/lichhoc.html','B46109CD333D4E3DAC50D43E8607ED46');";
-    private static final String JS_FINANCE  = "javascript:edu.system.initMain('#tinhhinhhocphi','/modules/tinhhinhhocphi/tinhhinhhocphi.html','7A425B5F926A4EFCAB2ACC5D0A9B8F36');";
-    private static final String JS_PROFILE  = "javascript:edu.system.initMain('#hoso','/modules/profile/html/hoso.html','3D78FCBEEE9D4582BF6323C6AF549673');";
+    // JS that reads the sidebar at runtime and fires the correct onclick
+    // We find each link by its stable href="#anchor" and call its onclick directly.
+    // Falls back to clicking the element if onclick isn't found.
+    private static final String JS_NAV_TEMPLATE =
+        "(function(){" +
+        "  var el = document.querySelector('a[href=\"%s\"]');" +
+        "  if (!el) { console.warn('SchoolHub: nav element not found for %s'); return; }" +
+        "  var oc = el.getAttribute('onclick');" +
+        "  if (oc) { eval(oc); } else { el.click(); }" +
+        "})();";
+
+    // Stable href anchors — these never change
+    private static final String ANCHOR_HOME     = "#";         // home uses the accordion click
+    private static final String ANCHOR_GRADES   = "#diemhoc";
+    private static final String ANCHOR_SCHEDULE = "#lichhoc";
+    private static final String ANCHOR_FINANCE  = "#tinhhinhhocphi";
+    private static final String ANCHOR_PROFILE  = "#hoso";
+
+    // Home is special — click the sidebar header which always has class refeshtrangchu
+    private static final String JS_HOME =
+        "(function(){" +
+        "  var el = document.querySelector('.refeshtrangchu a');" +
+        "  if (el) { el.click(); } else {" +
+        "    var h = document.querySelector('.sidebar-menu-header[href=\"#\"]');" +
+        "    if (h) h.click();" +
+        "  }" +
+        "})();";
 
     private WebView webView;
     private ProgressBar progressBar;
@@ -104,7 +123,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setupBottomNav() {
-        setNavEnabled(false); // dimmed until logged in
+        setNavEnabled(false);
 
         bottomNav.setOnItemSelectedListener(item -> {
             if (!isLoggedIn) {
@@ -113,25 +132,28 @@ public class MainActivity extends AppCompatActivity {
             }
             int id = item.getItemId();
             if      (id == R.id.nav_home)     injectNav(JS_HOME);
-            else if (id == R.id.nav_grades)   injectNav(JS_GRADES);
-            else if (id == R.id.nav_schedule) injectNav(JS_SCHEDULE);
-            else if (id == R.id.nav_finance)  injectNav(JS_FINANCE);
-            else if (id == R.id.nav_profile)  injectNav(JS_PROFILE);
+            else if (id == R.id.nav_grades)   injectNav(navJs(ANCHOR_GRADES));
+            else if (id == R.id.nav_schedule) injectNav(navJs(ANCHOR_SCHEDULE));
+            else if (id == R.id.nav_finance)  injectNav(navJs(ANCHOR_FINANCE));
+            else if (id == R.id.nav_profile)  injectNav(navJs(ANCHOR_PROFILE));
             return true;
         });
+    }
+
+    // Build a JS snippet that finds the sidebar link by its stable href and fires its onclick
+    private String navJs(String anchor) {
+        return String.format(JS_NAV_TEMPLATE, anchor, anchor);
     }
 
     private void setupSwipeRefresh() {
         swipeRefresh.setColorSchemeColors(getColor(R.color.accent));
         swipeRefresh.setProgressBackgroundColorSchemeColor(getColor(R.color.surface));
         swipeRefresh.setOnRefreshListener(() -> webView.reload());
-
-        // More robust fix for SwipeRefreshLayout vs WebView scrolling
         swipeRefresh.setOnChildScrollUpCallback((parent, child) -> child.canScrollVertically(-1));
     }
 
     private void injectNav(String js) {
-        if (isOnline()) webView.loadUrl(js);
+        if (isOnline()) webView.evaluateJavascript(js, null);
         else showOffline();
     }
 
@@ -228,15 +250,27 @@ public class MainActivity extends AppCompatActivity {
             ".navbar,header{background:#111827!important;border-color:rgba(255,255,255,0.07)!important}" +
             "::-webkit-scrollbar{width:4px;height:4px;background:transparent}" +
             "::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.15);border-radius:4px}" +
-            // Schedule: allow horizontal scroll so all 7 days are visible
             ".lich-canhan,.calendar-week-table,.one-door{overflow-x:auto!important;-webkit-overflow-scrolling:touch!important;display:block!important;width:100%!important}" +
             ".datebody,.date-body{overflow-x:auto!important;-webkit-overflow-scrolling:touch!important}" +
             ".day-of-week{min-width:110px!important}" +
             ".hour-row{min-width:110px!important}" +
             ".date-header{overflow-x:auto!important;display:flex!important}" +
-            // Hide the site's own sidebar to reclaim full width on mobile
             ".sidebar,.main-sidebar,.left-sidebar{display:none!important}" +
-            ".content-wrapper,.main-content,.wrapper{margin-left:0!important;padding-left:8px!important;padding-right:8px!important;width:100%!important}";
+            ".content-wrapper,.main-content,.wrapper{margin-left:0!important;padding-left:8px!important;padding-right:8px!important;width:100%!important}" +
+            ".day-of-week,.hour-row{min-width:130px!important;width:130px!important}" +
+            ".date-header .date{font-size:11px!important;font-weight:600!important;text-align:center!important;padding:4px 2px!important;color:#8896B3!important}" +
+            ".date-header .date.active,.date-header .date.today{color:#4F8EF7!important;font-weight:700!important}" +
+            ".task{border-radius:8px!important;padding:6px 8px!important;overflow:hidden!important;box-sizing:border-box!important;width:calc(100% - 4px)!important;cursor:pointer!important}" +
+            ".btnLichHoc{background:#1a3a5c!important;border-left:3px solid #4F8EF7!important}" +
+            ".btnLichHoc .task-header{display:none!important}" +
+            ".btnLichHoc .task-description{display:flex!important;flex-direction:column!important;gap:2px!important;font-size:11px!important;line-height:1.4!important;color:#EEF2FF!important}" +
+            ".btnLichThi{background:#3b1a1a!important;border-left:3px solid #F87171!important}" +
+            ".btnLichThi .task-header .text .title{font-size:11px!important;font-weight:600!important;color:#FCA5A5!important;display:block!important;white-space:normal!important;line-height:1.3!important}" +
+            ".btnLichThi .task-header .text .task-date{font-size:10px!important;color:#FDA4AF!important;margin-top:2px!important}" +
+            ".btnLichThi .task-description{font-size:10px!important;color:#FCA5A5!important;margin-top:3px!important;opacity:0.85!important}" +
+            ".eval{display:none!important}" +
+            ".task-description{white-space:normal!important;word-break:break-word!important;overflow:visible!important;height:auto!important;max-height:none!important}" +
+            ".task-header{margin-bottom:3px!important}";
 
         String js = "(function(){" +
             "var s=document.getElementById('__sh_dark');" +
