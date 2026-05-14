@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SchoolHub</string>
-    <string name="no_connection">Không có kết nối mạng</string>
-    <string name="check_connection">Kiểm tra WiFi hoặc dữ liệu di động và thử lại</string>
-    <string name="retry">Thử lại</string>
 </resources>

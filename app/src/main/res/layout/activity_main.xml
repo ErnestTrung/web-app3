@@ -63,7 +63,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/no_connection"
+            android:text="Không có kết nối mạng"
             android:textColor="@color/text"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -72,7 +72,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/check_connection"
+            android:text="Kiểm tra WiFi hoặc dữ liệu di động và thử lại"
             android:textColor="@color/text2"
             android:textSize="14sp"
             android:gravity="center"
@@ -82,7 +82,7 @@
             android:id="@+id/retryBtn"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
-            android:text="@string/retry"
+            android:text="Thử lại"
             android:paddingStart="28dp"
             android:paddingEnd="28dp"
             android:backgroundTint="@color/accent"
