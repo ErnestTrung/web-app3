@@ -227,24 +227,6 @@ public class MainActivity extends AppCompatActivity {
             super.onPageStarted(view, url, favicon);
             progressBar.setVisibility(View.VISIBLE);
             swipeRefresh.setRefreshing(false);
-
-            // Inject a blocking style tag as early as possible so the
-            // navbar/sidebar never renders at full height before our JS runs.
-            String earlyJs =
-                    "(function(){" +
-                            "  var s=document.getElementById('__sh_early');" +
-                            "  if(s) return;" +
-                            "  s=document.createElement('style');" +
-                            "  s.id='__sh_early';" +
-                            "  s.innerHTML=" +
-                            "    '.navbar,.cmc-breadcrumb,.sidebar-top,.sidebar-menu," +
-                            "     .sidebar-menu-item,.sidebar-menu-sub,.header,#header," +
-                            "     .cmc-header,.main-header,.top-bar,[role=banner]" +
-                            "     {display:none!important;height:0!important;max-height:0!important;" +
-                            "      overflow:hidden!important;margin:0!important;padding:0!important;}';" +
-                            "  (document.head||document.documentElement).appendChild(s);" +
-                            "})();";
-            view.evaluateJavascript(earlyJs, null);
         }
 
         @Override
@@ -434,57 +416,6 @@ public class MainActivity extends AppCompatActivity {
             "var s=document.getElementById('__sh_dark');" +
             "if(!s){s=document.createElement('style');s.id='__sh_dark';document.head.appendChild(s);}" +
             "s.innerHTML='" + css.replace("'", "\\'") + "';" +
-            
-            // Flatten nested scroll containers to ensure 'scrollY' works correctly
-//            "var flatten = function() {" +
-//            "  var targets = ['.wrapper', '.main-content', '#ctl00_divContent', 'form', '.cmc-page', 'body', 'html', '.left-sidebar', '.content-page', '#main-content-wrapper'];" +
-//            "  targets.forEach(function(sel) {" +
-//            "    var elements = (sel === 'body' || sel === 'html') ? [document[sel]] : document.querySelectorAll(sel);" +
-//            "    elements.forEach(function(el) {" +
-//            "      if (!el) return;" +
-//            "      el.style.setProperty('height', 'auto', 'important');" +
-//            "      el.style.setProperty('overflow', 'visible', 'important');" +
-//            "      el.style.setProperty('padding-top', '0', 'important');" +
-//            "      el.style.setProperty('padding', '0', 'important');" +
-//            "      el.style.setProperty('margin-top', '0', 'important');" +
-//            "      el.style.setProperty('margin', '0', 'important');" +
-//            "    });" +
-//            "  });" +
-//            "  var fixed = document.querySelectorAll('[style*=\"position:fixed\"],[style*=\"position: fixed\"]');" +
-//            "  fixed.forEach(function(el) {" +
-//            "    if(el.offsetHeight > 0 && el.offsetHeight < 300) {" +
-//            "      el.style.setProperty('display', 'none', 'important');" +
-//            "    }" +
-//            "  });" +
-//            "  window.scrollTo(0,0);" +
-//            "  var sidebar = document.querySelector('.left-sidebar');" +
-//            "  if(sidebar){" +
-//            "    sidebar.style.setProperty('display','none','important');" +
-//            "    sidebar.style.setProperty('width','0','important');" +
-//            "    sidebar.style.setProperty('max-width','0','important');" +
-//            "    sidebar.style.setProperty('overflow','hidden','important');" +
-//            "  }" +
-//            "  var cp = document.querySelector('.content-page');" +
-//            "  if(cp){" +
-//            "    cp.style.setProperty('margin-left','0','important');" +
-//            "    cp.style.setProperty('padding-left','0','important');" +
-//            "    cp.style.setProperty('width','100%','important');" +
-//            "  }" +
-//            "};" +
-//            "flatten();" +
-//            "var restoreScroll = function(){" +
-//            "  document.querySelectorAll('.lich-canhan,.one-door,.table-responsive,.overflow-auto').forEach(function(el){" +
-//            "    el.style.removeProperty('overflow');" +
-//            "    el.style.setProperty('overflow-x','auto','important');" +
-//            "    el.style.setProperty('overflow-y','visible','important');" +
-//            "    el.style.setProperty('height','auto','important');" +
-//            "    el.style.setProperty('max-height','none','important');" +
-//            "  });" +
-//            "};" +
-//            "restoreScroll();" +
-//            "setTimeout(function(){ flatten(); restoreScroll(); },100);" +
-//            "setTimeout(function(){ flatten(); restoreScroll(); },500);" +
-//            "setTimeout(function(){ flatten(); restoreScroll(); },2000);" +
 
             "var rows=document.querySelectorAll('.hour-row');" +
             "rows.forEach(function(r){" +
