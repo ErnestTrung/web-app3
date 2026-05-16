@@ -63,6 +63,10 @@ public class MainActivity extends AppCompatActivity {
     // We track this so we can refresh it when the page reloads.
     private boolean timetableOverlayActive = false;
 
+    // Ensures we navigate to home exactly once on first portal load, so the
+    // SPA does not restore whatever section it was on when the app last closed.
+    private boolean initialNavDone = false;
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -144,9 +148,9 @@ public class MainActivity extends AppCompatActivity {
             else if (id == R.id.nav_grades)   injectNav(navJs(ANCHOR_GRADES));
             else if (id == R.id.nav_schedule) {
                 injectNav(navJs(ANCHOR_SCHEDULE));
-                // Give the page's own JS a moment to render the calendar data,
-                // then build our custom overlay on top of it.
-                webView.postDelayed(() -> injectTimetableOverlay(webView), 1200);
+                // Inject a MutationObserver that waits for the site's AJAX render
+                // to finish (first .task element appears), then builds the overlay.
+                webView.postDelayed(() -> waitForTasksThenOverlay(webView), 300);
             }
             else if (id == R.id.nav_finance)  injectNav(navJs(ANCHOR_FINANCE));
             else if (id == R.id.nav_profile)  injectNav(navJs(ANCHOR_PROFILE));
@@ -195,15 +199,26 @@ public class MainActivity extends AppCompatActivity {
             }
 
             /**
+             * Called by the MutationObserver (or its 8 s fallback) once the
+             * site's AJAX render has produced at least one .task element.
+             * We add a brief 150 ms yield so the browser finishes any pending
+             * layout/paint before we read the DOM.
+             */
+            @JavascriptInterface
+            public void onTasksReady() {
+                runOnUiThread(() ->
+                        webView.postDelayed(() -> injectTimetableOverlay(webView), 150));
+            }
+
+            /**
              * Called from in-page JS after a block-calendar date click causes
-             * the site to redraw the timetable for a new week.  We give the
-             * site's own render 900 ms to finish, then re-inject the overlay
-             * on top of the fresh DOM.
+             * the site to redraw the timetable for a new week. We install a
+             * MutationObserver to wait for the fresh .task elements to appear,
+             * then rebuild the overlay on top of them.
              */
             @JavascriptInterface
             public void rebuildTimetable() {
-                runOnUiThread(() ->
-                        webView.postDelayed(() -> injectTimetableOverlay(webView), 1200));
+                runOnUiThread(() -> waitForTasksThenOverlay(webView));
             }
         }, "Android");
     }
@@ -262,6 +277,59 @@ public class MainActivity extends AppCompatActivity {
      *   - Collect the date strings from .date-header .day-of-week .day
      *   - Find which column carries today's date to pre-select it
      */
+    /**
+     * Injects a MutationObserver into the page that watches the calendar
+     * container for .task elements to appear (indicating the site's AJAX
+     * render is done), then calls injectTimetableOverlay().
+     *
+     * Why not just postDelayed(900)?
+     *   onPageFinished fires when the HTML shell is parsed — the timetable
+     *   data is loaded by a subsequent AJAX call whose timing varies with
+     *   network speed. A fixed delay is either too short (slow connection)
+     *   or wastes time (fast connection). The MutationObserver fires at
+     *   exactly the right moment regardless.
+     *
+     * Fallback: if no .task appears within 8 seconds (e.g. the week genuinely
+     * has no classes), we inject anyway so the overlay still shows with the
+     * "no classes today" empty state.
+     */
+    private void waitForTasksThenOverlay(WebView view) {
+        String js =
+                "(function(){" +
+                        // Don't install a second observer if one is already running
+                        "  if (window.__shObserverActive) return;" +
+                        "  window.__shObserverActive = true;" +
+
+                        // If tasks are already in the DOM (e.g. cached render), go immediately
+                        "  if (document.querySelector('.date-body .task')) {" +
+                        "    window.__shObserverActive = false;" +
+                        "    Android.onTasksReady();" +
+                        "    return;" +
+                        "  }" +
+
+                        // Watch the whole document for subtree changes; fire as soon as any
+                        // .task element is inserted under .date-body.
+                        "  var target = document.querySelector('.date-body') || document.body;" +
+                        "  var obs = new MutationObserver(function(mutations) {" +
+                        "    if (document.querySelector('.date-body .task')) {" +
+                        "      obs.disconnect();" +
+                        "      clearTimeout(fallback);" +
+                        "      window.__shObserverActive = false;" +
+                        "      Android.onTasksReady();" +
+                        "    }" +
+                        "  });" +
+                        "  obs.observe(target, {childList:true, subtree:true});" +
+
+                        // Fallback: fire after 8 s even if there are no .task elements
+                        "  var fallback = setTimeout(function(){" +
+                        "    obs.disconnect();" +
+                        "    window.__shObserverActive = false;" +
+                        "    Android.onTasksReady();" +
+                        "  }, 8000);" +
+                        "})();";
+        view.evaluateJavascript(js, null);
+    }
+
     private void injectTimetableOverlay(WebView view) {
         timetableOverlayActive = true;
 
@@ -545,7 +613,7 @@ public class MainActivity extends AppCompatActivity {
                         // Simpler: just call Android.rebuildTimetable() which is registered below.
                         "        if (window.Android && Android.rebuildTimetable) Android.rebuildTimetable();" +
                         "      }" +
-                        "    }, afterMs || 1200);" +
+                        "    }, afterMs || 900);" +
                         "    return;" +
                         "  }" +
                         // li not in view — need to flip the block-calendar month first.
@@ -585,7 +653,7 @@ public class MainActivity extends AppCompatActivity {
                         "    var firstDate    = parseHeaderDate(firstDateStr);" +
                         "    if (firstDate) {" +
                         "      firstDate.setDate(firstDate.getDate() - 7);" +
-                        "      navigateToDate(firstDate, 1200);" +
+                        "      navigateToDate(firstDate, 900);" +
                         "    }" +
                         "    return;" +
                         "  }" +
@@ -596,7 +664,7 @@ public class MainActivity extends AppCompatActivity {
                         "    var lastDate    = parseHeaderDate(lastDateStr);" +
                         "    if (lastDate) {" +
                         "      lastDate.setDate(lastDate.getDate() + 7);" +
-                        "      navigateToDate(lastDate, 1200);" +
+                        "      navigateToDate(lastDate, 900);" +
                         "    }" +
                         "    return;" +
                         "  }" +
@@ -628,6 +696,11 @@ public class MainActivity extends AppCompatActivity {
 
                         "html,body{background:#0A0F1E!important;color:#EEF2FF!important;margin:0!important;padding:0!important;height:auto!important;min-height:100%!important}" +
                         ".chatbot-widget{display:none}" +
+                        ".zoneTKBKhongLichChiTiet{display:none}" +
+                        ".lich-canhan{display:none}" +
+                        ".news-search-form{display:none}" +
+                        ".block-calendar{display:none}" +
+                        ".tkb-khong-lich-chi-tiet{display:none}" +
 
                         ".box-shadow{background:#111827!important;box-shadow:0 0 20px rgba(0,0,0,0.5)!important;border-radius:10px!important}" +
                         ".dashboad-item-box{background:#111827!important;border-color:rgba(79,142,247,0.3)!important}" +
@@ -765,7 +838,17 @@ public class MainActivity extends AppCompatActivity {
             if (onPortal && !isLoggedIn) {
                 isLoggedIn = true;
                 setNavEnabled(true);
+                // The SPA restores its last-visited section from session state.
+                // Force it back to home so the user always starts fresh, and
+                // so no overlay is expected before it has been explicitly requested.
+                if (!initialNavDone) {
+                    initialNavDone = true;
+                    bottomNav.setSelectedItemId(R.id.nav_home);
+                    view.evaluateJavascript(JS_HOME, null);
+                }
             } else if (!onPortal && url.contains("login")) {
+                // Reset on logout so the next login gets the home redirect again.
+                initialNavDone = false;
                 isLoggedIn = false;
                 setNavEnabled(false);
                 bottomNav.setSelectedItemId(R.id.nav_home);
@@ -774,12 +857,12 @@ public class MainActivity extends AppCompatActivity {
             // Always apply the base dark-mode skin first
             injectDarkMode(view);
 
-            // If we're on the schedule section, re-inject the custom overlay.
-            // We wait for the site's own calendar JS to finish painting (≈800 ms).
-            boolean onSchedule = url.contains("#lichhoc") ||
-                    (bottomNav.getSelectedItemId() == R.id.nav_schedule && onPortal);
+            // If the schedule tab is currently selected on the portal, wait for
+            // the site's AJAX render to finish, then build the overlay.
+            boolean onSchedule = onPortal &&
+                    bottomNav.getSelectedItemId() == R.id.nav_schedule;
             if (onSchedule) {
-                view.postDelayed(() -> injectTimetableOverlay(view), 1200);
+                waitForTasksThenOverlay(view);
             }
         }
 
