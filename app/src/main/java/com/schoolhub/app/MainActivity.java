@@ -286,20 +286,7 @@ public class MainActivity extends AppCompatActivity {
 
             // Base - Ensure no top padding/margin is pushing content down
             "html,body{background:#0A0F1E!important;color:#EEF2FF!important;margin:0!important;padding:0!important;height:auto!important;min-height:100%!important}" +
-//            "form,#form1,.wrapper,#ctl00_divContent,.main-content,.cmc-page{background-color:#0A0F1E!important;margin:0!important;padding:0!important;height:auto!important;min-height:100%!important;display:block!important}" +
-//            ".cmc-page{color:#EEF2FF!important}" +
-
-            // Navbar & Sidebar (hidden — we use bottom nav) - force zero dimensions
-//            ".navbar,.cmc-breadcrumb,.sidebar-top,.sidebar-menu,.sidebar-menu-item,.sidebar-menu-sub,.header,#header,.cmc-header,.main-header,.top-bar{display:none!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;visibility:hidden!important;position:absolute!important;overflow:hidden!important}" +
-//            "*[style*='position:fixed']{position:relative!important;top:auto!important;left:auto!important;right:auto!important;}" +
-//            ".navbar,.cmc-header,.main-header,.top-bar,.header,#header{position:static!important;top:0!important;height:0!important;max-height:0!important;overflow:hidden!important;}" +
-//            "*[style*='position:sticky']{position:relative!important;top:auto!important;}" +
-//            "[role='banner']{display:none!important;}" +
-//            ".table-content{width:100%!important;padding:8px!important}" +
-//            // After your existing navbar/sidebar hide block (around line 270), add:
-//            ".left-sidebar{display:none!important;width:0!important;max-width:0!important;}" +
-//            ".content-page{margin-left:0!important;padding-left:0!important;width:100%!important;max-width:100%!important;left:0!important;}" +
-//            "#main-content-wrapper{margin-left:0!important;padding-left:0!important;width:100%!important;}" +
+            ".chatbot-widget{display:none}" +
 
             // Main content area
             ".box-shadow{background:#111827!important;box-shadow:0 0 20px rgba(0,0,0,0.5)!important;border-radius:10px!important}" +
@@ -389,28 +376,209 @@ public class MainActivity extends AppCompatActivity {
             "::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.15);border-radius:4px}" +
             "::-webkit-scrollbar-track{background:transparent}" +
 
-            // ── Timetable ──
-            ".lich-canhan,.one-door{overflow-x:auto!important;overflow-y:visible!important;-webkit-overflow-scrolling:touch!important;width:100%!important;display:block!important;height:auto!important}" +
-            ".calendar-week-table{min-width:820px!important;padding:8px!important}" +
-            ".date-header{background:#111827!important;border-bottom:1px solid rgba(255,255,255,0.1)!important;padding-right:0!important}" +
-            ".date-header .day{font-size:18px!important;color:#EEF2FF!important;line-height:22px!important}" +
-            ".date-header .text{font-size:11px!important;color:#8896B3!important;padding-bottom:6px!important}" +
-            ".date-body{background:#0A0F1E!important}" +
-            ".hour-row{border-bottom:1px solid rgba(255,255,255,0.04)!important;background:transparent!important}" +
-            ".hour-row::before{background-color:rgba(255,255,255,0.05)!important}" +
-            ".hour-row::after{background-color:rgba(255,255,255,0.07)!important}" +
-            ".date .hour-row{color:#4A5568!important;font-size:11px!important;font-weight:500!important}" +
-            ".day-of-week{background:transparent!important}" +
-            ".day-of-week::after{background-color:rgba(255,255,255,0.07)!important}" +
-            ".btnLichHoc{background:#1a3a5c!important;border-radius:6px!important;border:1px solid rgba(79,142,247,0.35)!important;border-left:3px solid #4F8EF7!important}" +
-            ".btnLichHoc .task-header{display:none!important}" +
-            ".btnLichHoc .task-description{background:transparent!important;color:#CBD5E1!important;font-size:10px!important;line-height:1.4!important;height:100%!important;max-height:none!important;-webkit-line-clamp:unset!important;overflow:visible!important;padding:5px!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;word-break:break-word!important}" +
-            ".btnLichThi{background:#2d1515!important;border-radius:6px!important;border:1px solid rgba(248,113,113,0.35)!important;border-left:3px solid #F87171!important}" +
-            ".btnLichThi .task-header{background:transparent!important;color:#FCA5A5!important;max-height:none!important}" +
-            ".btnLichThi .task-header .title{font-size:10px!important;font-weight:600!important;color:#FCA5A5!important;-webkit-line-clamp:3!important;white-space:normal!important}" +
-            ".btnLichThi .task-header .task-date{font-size:10px!important;color:#FDA4AF!important;line-height:1.3!important}" +
-            ".btnLichThi .task-description{background:transparent!important;color:#FCA5A5!important;font-size:10px!important;-webkit-line-clamp:unset!important;overflow:visible!important;height:auto!important;padding:3px 5px!important;word-break:break-word!important}" +
-            ".eval,.student-num{display:none!important}";
+            // ── Timetable container & scroll ──────────────────────────────────────────
+                    ".lich-canhan,.one-door{" +
+                    "overflow-x:auto!important;" +
+                    "overflow-y:visible!important;" +
+                    "-webkit-overflow-scrolling:touch!important;" +
+                    "width:100%!important;display:block!important;height:auto!important}" +
+
+            // The week-grid itself — keep min-width so all 7 columns are reachable by scroll
+                    ".calendar-week-table{" +
+                    "min-width:700px!important;" +       // slightly tighter than 820 — fits 5 cols comfortably
+                    "padding:6px 8px 8px!important;" +
+                    "background:#0A0F1E!important}" +
+
+            // ── Date header row (.date-header) ────────────────────────────────────────
+                    ".date-header{" +
+                    "background:#0d1629!important;" +
+                    "border-bottom:1px solid #131f35!important;" +
+                    "position:sticky!important;top:0!important;z-index:10!important}" +
+
+            // Time-gutter label ("Giờ VN")
+                    ".date-header .date{" +
+                    "color:#1e3050!important;font-size:9px!important;font-weight:600!important}" +
+
+            // Each day column header
+                    ".date-header .day-of-week{" +
+                    "background:transparent!important;" +
+                    "border-left:1px solid #131f35!important;" +
+                    "padding:5px 3px!important}" +
+
+            // Full date string — shorter font since it's "18/05/2026" not just "18"
+                    ".date-header .day-of-week .day{" +
+                    "font-size:11px!important;" +       // was 16px — too large for full date string
+                    "font-weight:700!important;" +
+                    "color:#c8daf0!important;" +
+                    "line-height:1.3!important;" +
+                    "white-space:nowrap!important}" +   // prevent wrapping mid-date
+
+            // Weekday label ("Thứ 2", "Thứ 3"…) — rendered BELOW the date by the site
+                    ".date-header .day-of-week .text{" +
+                    "font-size:8px!important;" +
+                    "font-weight:700!important;" +
+                    "color:#2e4560!important;" +
+                    "letter-spacing:.3px!important;" +
+                    "text-transform:uppercase!important;" +
+                    "padding-bottom:3px!important}" +
+
+            // Today column — .today-col class added by the site's own JS
+                    ".date-header .today-col .day{color:#4F8EF7!important}" +
+                    ".date-header .today-col .text{color:#4F8EF7!important;opacity:.7!important}" +
+                    ".date-header .today-col{border-bottom:2px solid #4F8EF7!important}" +
+
+            // ── Date body (.date-body) ─────────────────────────────────────────────────
+                    "#datebody,.date-body{background:#0A0F1E!important}" +
+
+            // Each day column in the body
+                    ".date-body .day-of-week{" +
+                    "background:transparent!important;" +
+                    "border-left:1px solid #0d1629!important}" +
+            // Today's column gets a very subtle tint so the eye finds it fast
+                    ".date-body .today-col{background:rgba(79,142,247,0.03)!important}" +
+
+            // ── Hour rows (.hour-row) ──────────────────────────────────────────────────
+            // Empty rows are collapsed by the existing JS; rows with tasks keep min-height
+                    ".hour-row{" +
+                    "border-bottom:1px solid rgba(255,255,255,0.04)!important;" +
+                    "background:transparent!important}" +
+            // The time label pseudo-element that the site renders on the left column
+                    ".hour-row::before{background-color:rgba(255,255,255,0.04)!important}" +
+                    ".hour-row::after{background-color:rgba(255,255,255,0.06)!important}" +
+            // Time text in the gutter column
+                    ".date .hour-row{" +
+                    "color:#1e3050!important;" +
+                    "font-size:10px!important;" +
+                    "font-weight:600!important}" +
+
+            // ── Class event blocks (.btnLichHoc) ──────────────────────────────────────
+                    ".btnLichHoc{" +
+                    "background:#0f2744!important;" +
+                    "border-radius:6px!important;" +
+                    "border:1px solid rgba(79,142,247,0.2)!important;" +
+                    "border-left:3px solid #4F8EF7!important;" +
+                    "margin:2px 3px!important;" +
+                    "cursor:pointer!important}" +
+            // Hide the coloured task-header bar — the description has all the info we need
+                    ".btnLichHoc .task-header{display:none!important}" +
+            // Show the full description text, readable and wrapping cleanly
+                    ".btnLichHoc .task-description{" +
+                    "background:transparent!important;" +
+                    "color:#7aaee8!important;" +           // softer blue — readable on dark bg
+                    "font-size:9.5px!important;" +
+                    "line-height:1.45!important;" +
+                    "height:100%!important;" +
+                    "max-height:none!important;" +
+                    "-webkit-line-clamp:unset!important;" +
+                    "overflow:visible!important;" +
+                    "padding:5px 6px!important;" +
+                    "display:flex!important;" +
+                    "flex-direction:column!important;" +
+                    "align-items:flex-start!important;" +
+                    "justify-content:flex-start!important;" +
+                    "word-break:break-word!important}" +
+
+            // ── Exam event blocks (.btnLichThi) ───────────────────────────────────────
+                    ".btnLichThi{" +
+                    "background:#1f0a0a!important;" +
+                    "border-radius:6px!important;" +
+                    "border:1px solid rgba(248,113,113,0.2)!important;" +
+                    "border-left:3px solid #F87171!important;" +
+                    "margin:2px 3px!important;" +
+                    "cursor:pointer!important}" +
+                    ".btnLichThi .task-header{" +
+                    "background:transparent!important;" +
+                    "max-height:none!important}" +
+                    ".btnLichThi .task-header .title{" +
+                    "font-size:9.5px!important;" +
+                    "font-weight:600!important;" +
+                    "color:#fca5a5!important;" +
+                    "-webkit-line-clamp:3!important;" +
+                    "white-space:normal!important}" +
+                    ".btnLichThi .task-header .task-date{" +
+                    "font-size:9px!important;" +
+                    "color:#f9a8b0!important;" +
+                    "line-height:1.3!important}" +
+                    ".btnLichThi .task-description{" +
+                    "background:transparent!important;" +
+                    "color:#e07878!important;" +
+                    "font-size:9px!important;" +
+                    "-webkit-line-clamp:unset!important;" +
+                    "overflow:visible!important;" +
+                    "height:auto!important;" +
+                    "padding:3px 6px!important;" +
+                    "word-break:break-word!important}" +
+
+            // ── No-detail section (#zoneTKBKhongLichChiTiet) ──────────────────────────
+                    "#zoneTKBKhongLichChiTiet{" +
+                    "background:#111827!important;" +
+                    "margin-top:12px!important;" +
+                    "padding-bottom:8px!important}" +
+
+            // Section heading wrapper — .news-search-form holds the <p> title
+                    "#zoneTKBKhongLichChiTiet .news-search-form{" +
+                    "border-bottom:1px solid rgba(255,255,255,0.06)!important;" +
+                    "padding-bottom:8px!important;margin-bottom:4px!important}" +
+                    "#zoneTKBKhongLichChiTiet .news-search-form p," +
+                    "#zoneTKBKhongLichChiTiet .news-search-form p *{" +
+                    "color:#4a6a8a!important;" +
+                    "font-size:12px!important;" +
+                    "font-weight:700!important}" +
+
+            // The scroll wrapper div (.tkb-khong-lich-chi-tiet)
+                    ".tkb-khong-lich-chi-tiet{" +
+                    "background:transparent!important;padding:0 8px!important}" +
+
+            // thead — make column labels subtle, not bold-white like data tables
+                    "#tblTKBKhongLichChiTiet thead tr," +
+                    "#tblTKBKhongLichChiTiet thead{background:transparent!important}" +
+                    "#tblTKBKhongLichChiTiet thead th{" +
+                    "background:#0d1629!important;" +
+                    "color:#2e4560!important;" +
+                    "font-size:10px!important;" +
+                    "font-weight:700!important;" +
+                    "border-color:#131f35!important;" +
+                    "letter-spacing:.3px!important;" +
+                    "padding:6px 8px!important;" +
+                    "text-transform:uppercase!important}" +
+
+            // tbody rows — each tr is one course entry
+                    "#tblTKBKhongLichChiTiet tbody tr{" +
+                    "border-bottom:1px solid #131f35!important}" +
+                    "#tblTKBKhongLichChiTiet tbody td{" +
+                    "background:#111827!important;" +
+                    "color:#4a6a8a!important;" +
+                    "font-size:11px!important;" +
+                    "border:none!important;" +             // remove all cell borders; row separator above handles it
+                    "border-bottom:1px solid #131f35!important;" +
+                    "padding:7px 8px!important;" +
+                    "vertical-align:middle!important}" +
+
+            // First td in each row = course code — make it slightly brighter
+                    "#tblTKBKhongLichChiTiet tbody td:first-child{" +
+                    "color:#7aaee8!important;font-weight:600!important}" +
+
+            // Alternating row tint
+                    "#tblTKBKhongLichChiTiet tbody tr:nth-child(even) td{" +
+                    "background:#0f1e30!important}" +
+
+            // Hover
+                    "#tblTKBKhongLichChiTiet tbody tr:hover td{" +
+                    "background:#1a2e4a!important;" +
+                    "color:#a8d4ff!important}" +
+                    "#tblTKBKhongLichChiTiet tbody tr:hover td:first-child{" +
+                    "color:#a8d4ff!important}" +
+
+            // Empty-state row ("Hiện tại chưa có lớp học phần...")
+                    ".empty-state-row td{" +
+                    "background:transparent!important;" +
+                    "color:#1e3050!important;border:none!important}" +
+                    ".empty-state-row i,.empty-state-row .fa{" +
+                    "color:#1e3050!important}" +
+
+            // ── Misc ──────────────────────────────────────────────────────────────────
+                    ".eval,.student-num{display:none!important}";
+
 
         String js = "(function(){" +
             "var s=document.getElementById('__sh_dark');" +
