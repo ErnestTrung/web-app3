@@ -710,6 +710,56 @@ public class MainActivity extends AppCompatActivity {
                         ".cmc-breadcrumb ul li:last-child{color:#4F8EF7!important;font-weight:600!important}" +
                         ".cmc-main-title,.table-title{color:#EEF2FF!important}" +
 
+                        // ── Force horizontal table layout ──────────────────────────────
+                        // The site collapses tables into stacked cards on mobile UA:
+                        //   • thead/colgroup hidden; .show-in-mobi <em> labels per cell
+                        //   • first tbody cell is <th scope="row"> not <td>
+                        // Strategy: restore every element to its normal table role,
+                        // nuke width/height overrides, hide mobile labels, use
+                        // table-layout:auto so the browser sizes columns from content.
+                        "table.transcrip-table,table.transcrip-table *{box-sizing:border-box!important}" +
+                        // Restore full horizontal table layout overriding the site's mobile
+                        // stacked-card CSS. Key facts from the DOM:
+                        //   - thead > tr > th[scope=col]  — real header cells (NOT col elements)
+                        //   - tbody > tr > th[scope=row]  — STT cell (first col, is a th not td)
+                        //   - .show-in-mobi <em> inside each tbody th/td duplicates the label
+                        // Do NOT use bare "col" selector — it matches th[scope=col] too!
+                        "table.transcrip-table{display:table!important;table-layout:auto!important;" +
+                        "border-collapse:collapse!important;width:100%!important}" +
+                        "table.transcrip-table colgroup{display:none!important}" +
+                        "table.transcrip-table thead{display:table-header-group!important;" +
+                        "visibility:visible!important}" +
+                        "table.transcrip-table thead tr{display:table-row!important;background:transparent!important}" +
+                        "table.transcrip-table tbody{display:table-row-group!important}" +
+                        "table.transcrip-table tbody tr{display:table-row!important}" +
+                        // All cells: restore table-cell, strip stacked-layout overrides
+                        "table.transcrip-table th,table.transcrip-table td{" +
+                        "display:table-cell!important;width:auto!important;height:auto!important;" +
+                        "float:none!important;clear:none!important;position:static!important;" +
+                        "padding:6px 8px!important;white-space:nowrap!important;" +
+                        "vertical-align:middle!important;overflow:visible!important}" +
+                        // Header row styling
+                        "table.transcrip-table thead th{background:#1E293B!important;" +
+                        "color:#EEF2FF!important;border:1px solid rgba(255,255,255,0.08)!important;" +
+                        "font-weight:600!important}" +
+                        // Body cells (both th[scope=row] and td)
+                        "table.transcrip-table tbody th,table.transcrip-table tbody td{" +
+                        "background:#111827!important;color:#EEF2FF!important;" +
+                        "border:1px solid rgba(255,255,255,0.06)!important;font-weight:normal!important}" +
+                        "table.transcrip-table tr:nth-child(even) th," +
+                        "table.transcrip-table tr:nth-child(even) td{background:#162032!important}" +
+                        "table.transcrip-table tr:hover th," +
+                        "table.transcrip-table tr:hover td{background:#1a2e4a!important}" +
+                        // Hide mobile stacked-card labels entirely
+                        ".show-in-mobi{display:none!important}" +
+                        // Course-name column (3rd cell = Tên học phần): wrap at word boundaries
+                        "table.transcrip-table th:nth-child(3),table.transcrip-table td:nth-child(3){" +
+                        "white-space:normal!important;min-width:110px!important;" +
+                        "max-width:180px!important;word-break:keep-all!important;" +
+                        "overflow-wrap:break-word!important}" +
+                        // Scroll wrapper
+                        ".accordion-body,.transcrip-table-wrap{" +
+                        "overflow-x:auto!important;-webkit-overflow-scrolling:touch!important}" +
                         "table{background:transparent!important}" +
                         "thead,thead tr{background:transparent!important}" +
                         "th{background:#1E293B!important;color:#EEF2FF!important;border-color:rgba(255,255,255,0.08)!important}" +
