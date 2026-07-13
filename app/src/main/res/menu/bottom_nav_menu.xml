@@ -4,26 +4,26 @@
     <item
         android:id="@+id/nav_home"
         android:icon="@drawable/ic_home"
-        android:title="Trang chủ" />
+        android:title="@string/nav_home" />
 
     <item
         android:id="@+id/nav_grades"
         android:icon="@drawable/ic_grades"
-        android:title="Điểm" />
+        android:title="@string/nav_grades" />
 
     <item
         android:id="@+id/nav_schedule"
         android:icon="@drawable/ic_schedule"
-        android:title="Lịch học" />
+        android:title="@string/nav_schedule" />
 
     <item
         android:id="@+id/nav_finance"
         android:icon="@drawable/ic_finance"
-        android:title="Học phí" />
+        android:title="@string/nav_finance" />
 
     <item
         android:id="@+id/nav_profile"
         android:icon="@drawable/ic_profile"
-        android:title="Hồ sơ" />
+        android:title="@string/nav_profile" />
 
 </menu>

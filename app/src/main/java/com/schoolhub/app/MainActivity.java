@@ -1,16 +1,19 @@
 package com.schoolhub.app;
 
 import android.annotation.SuppressLint;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.ConnectivityManager;
-import android.net.NetworkInfo;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.View;
 import android.webkit.CookieManager;
-import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -19,15 +22,16 @@ import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.activity.OnBackPressedCallback;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 public class MainActivity extends AppCompatActivity {
 
-    private float startX = 0f;
-    private float startY = 0f;
     private static final String URL_HOME = "https://iu.cmcu.edu.vn/congthongtin/Index.aspx#";
+    private static final int TIMETABLE_POLL_INTERVAL_MS = 250;
+    private static final int TIMETABLE_MAX_POLL_ATTEMPTS = 32;
 
     private static final String JS_NAV_TEMPLATE =
             "(function(){" +
@@ -52,20 +56,17 @@ public class MainActivity extends AppCompatActivity {
                     "  }" +
                     "})();";
 
-    private WebView webView;
+    private AccessibleWebView webView;
     private ProgressBar progressBar;
     private SwipeRefreshLayout swipeRefresh;
     private BottomNavigationView bottomNav;
     private View offlineView;
     private boolean isLoggedIn = false;
 
-    // Whether the custom timetable overlay is currently shown.
-    // We track this so we can refresh it when the page reloads.
-    private boolean timetableOverlayActive = false;
-
     // Ensures we navigate to home exactly once on first portal load, so the
     // SPA does not restore whatever section it was on when the app last closed.
     private boolean initialNavDone = false;
+    private int timetableRequestGeneration = 0;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -82,6 +83,7 @@ public class MainActivity extends AppCompatActivity {
         setupWebView();
         setupBottomNav();
         setupSwipeRefresh();
+        setupBackNavigation();
 
         findViewById(R.id.retryBtn).setOnClickListener(v -> {
             if (isOnline()) {
@@ -89,9 +91,13 @@ public class MainActivity extends AppCompatActivity {
                 webView.setVisibility(View.VISIBLE);
                 webView.loadUrl(URL_HOME);
             } else {
-                Toast.makeText(this, "Vẫn chưa có kết nối mạng", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.still_offline, Toast.LENGTH_SHORT).show();
             }
         });
+
+        if (savedInstanceState != null && webView.restoreState(savedInstanceState) != null) {
+            return;
+        }
 
         if (isOnline()) {
             webView.loadUrl(URL_HOME);
@@ -105,7 +111,6 @@ public class MainActivity extends AppCompatActivity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         settings.setTextZoom(100);
@@ -113,17 +118,11 @@ public class MainActivity extends AppCompatActivity {
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
-
-        settings.setUserAgentString(
-                "Mozilla/5.0 (Linux; Android 13; Pixel 7) " +
-                        "AppleWebKit/537.36 (KHTML, like Gecko) " +
-                        "Chrome/120.0.0.0 Mobile Safari/537.36"
-        );
 
         webView.setWebViewClient(new SchoolWebViewClient());
         webView.setWebChromeClient(new SchoolWebChromeClient());
@@ -135,7 +134,7 @@ public class MainActivity extends AppCompatActivity {
 
         bottomNav.setOnItemSelectedListener(item -> {
             if (!isLoggedIn) {
-                Toast.makeText(this, "Vui lòng đăng nhập trước", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.login_required, Toast.LENGTH_SHORT).show();
                 return false;
             }
             int id = item.getItemId();
@@ -143,14 +142,16 @@ public class MainActivity extends AppCompatActivity {
             // the native dark-mode skin is visible on all other pages.
             if (id != R.id.nav_schedule) {
                 removeTimetableOverlay();
+                cancelTimetableWork();
             }
             if      (id == R.id.nav_home)     injectNav(JS_HOME);
             else if (id == R.id.nav_grades)   injectNav(navJs(ANCHOR_GRADES));
             else if (id == R.id.nav_schedule) {
                 injectNav(navJs(ANCHOR_SCHEDULE));
-                // Inject a MutationObserver that waits for the site's AJAX render
-                // to finish (first .task element appears), then builds the overlay.
-                webView.postDelayed(() -> waitForTasksThenOverlay(webView), 300);
+                // Poll until the site's AJAX render finishes, then build the overlay.
+                int generation = beginTimetableWork();
+                webView.postDelayed(() -> waitForTasksThenOverlay(webView, generation, 0), 300);
+                monitorTimetableRebuild(webView, generation);
             }
             else if (id == R.id.nav_finance)  injectNav(navJs(ANCHOR_FINANCE));
             else if (id == R.id.nav_profile)  injectNav(navJs(ANCHOR_PROFILE));
@@ -170,21 +171,21 @@ public class MainActivity extends AppCompatActivity {
         webView.setOnTouchListener((v, event) -> {
             switch (event.getAction()) {
                 case MotionEvent.ACTION_DOWN:
-                    startX = event.getX();
-                    startY = event.getY();
                     String js = "(function(){" +
                             "  var el = document.elementFromPoint(" + event.getX() / getResources().getDisplayMetrics().density + "," + event.getY() / getResources().getDisplayMetrics().density + ");" +
                             "  while(el) {" +
                             "    if(el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth) {" +
-                            "      Android.setSwipeEnabled(false); return;" +
+                            "      return false;" +
                             "    }" +
                             "    el = el.parentElement;" +
                             "  }" +
-                            "  Android.setSwipeEnabled(true);" +
+                            "  return true;" +
                             "})();";
-                    webView.evaluateJavascript(js, null);
+                    webView.evaluateJavascript(js, value ->
+                            swipeRefresh.setEnabled("true".equals(value)));
                     break;
                 case MotionEvent.ACTION_UP:
+                    v.performClick();
                 case MotionEvent.ACTION_CANCEL:
                     swipeRefresh.setEnabled(!webView.canScrollVertically(-1) && webView.getScrollY() <= 0);
                     break;
@@ -192,40 +193,30 @@ public class MainActivity extends AppCompatActivity {
             return false;
         });
 
-        webView.addJavascriptInterface(new Object() {
-            @JavascriptInterface
-            public void setSwipeEnabled(boolean enabled) {
-                runOnUiThread(() -> swipeRefresh.setEnabled(enabled));
-            }
+    }
 
-            /**
-             * Called by the MutationObserver (or its 8 s fallback) once the
-             * site's AJAX render has produced at least one .task element.
-             * We add a brief 150 ms yield so the browser finishes any pending
-             * layout/paint before we read the DOM.
-             */
-            @JavascriptInterface
-            public void onTasksReady() {
-                runOnUiThread(() ->
-                        webView.postDelayed(() -> injectTimetableOverlay(webView), 150));
+    private void setupBackNavigation() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (webView.canGoBack()) {
+                    webView.goBack();
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
             }
-
-            /**
-             * Called from in-page JS after a block-calendar date click causes
-             * the site to redraw the timetable for a new week. We install a
-             * MutationObserver to wait for the fresh .task elements to appear,
-             * then rebuild the overlay on top of them.
-             */
-            @JavascriptInterface
-            public void rebuildTimetable() {
-                runOnUiThread(() -> waitForTasksThenOverlay(webView));
-            }
-        }, "Android");
+        });
     }
 
     private void injectNav(String js) {
-        if (isOnline()) webView.evaluateJavascript(js, null);
-        else showOffline();
+        if (!isOnline()) {
+            showOffline();
+            return;
+        }
+        if (PortalUrlPolicy.isAuthenticatedPortalUrl(webView.getUrl())) {
+            webView.evaluateJavascript(js, null);
+        }
     }
 
     private void setNavEnabled(boolean enabled) {
@@ -239,8 +230,9 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean isOnline() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-        NetworkInfo info = cm.getActiveNetworkInfo();
-        return info != null && info.isConnected();
+        NetworkCapabilities capabilities = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        return capabilities != null
+                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
     }
 
     // ─── Timetable overlay ───────────────────────────────────────────────────
@@ -250,7 +242,6 @@ public class MainActivity extends AppCompatActivity {
     // markup and gives us full control over the look.
 
     private void removeTimetableOverlay() {
-        timetableOverlayActive = false;
         webView.evaluateJavascript(
                 "(function(){" +
                         "  var o = document.getElementById('__sh_overlay');" +
@@ -277,62 +268,64 @@ public class MainActivity extends AppCompatActivity {
      *   - Collect the date strings from .date-header .day-of-week .day
      *   - Find which column carries today's date to pre-select it
      */
+    private int beginTimetableWork() {
+        return ++timetableRequestGeneration;
+    }
+
+    private void cancelTimetableWork() {
+        timetableRequestGeneration++;
+    }
+
+    private boolean isScheduleActive(WebView view, int generation) {
+        return generation == timetableRequestGeneration
+                && bottomNav.getSelectedItemId() == R.id.nav_schedule
+                && PortalUrlPolicy.isPortalUrl(view.getUrl());
+    }
+
     /**
-     * Injects a MutationObserver into the page that watches the calendar
-     * container for .task elements to appear (indicating the site's AJAX
-     * render is done), then calls injectTimetableOverlay().
-     *
-     * Why not just postDelayed(900)?
-     *   onPageFinished fires when the HTML shell is parsed — the timetable
-     *   data is loaded by a subsequent AJAX call whose timing varies with
-     *   network speed. A fixed delay is either too short (slow connection)
-     *   or wastes time (fast connection). The MutationObserver fires at
-     *   exactly the right moment regardless.
-     *
-     * Fallback: if no .task appears within 8 seconds (e.g. the week genuinely
-     * has no classes), we inject anyway so the overlay still shows with the
-     * "no classes today" empty state.
+     * Polls the portal DOM until its AJAX timetable render is ready. This keeps
+     * the original adaptive timing without exposing a JavaScript interface to
+     * every frame in the WebView.
      */
-    private void waitForTasksThenOverlay(WebView view) {
-        String js =
-                "(function(){" +
-                        // Don't install a second observer if one is already running
-                        "  if (window.__shObserverActive) return;" +
-                        "  window.__shObserverActive = true;" +
+    private void waitForTasksThenOverlay(WebView view, int generation, int attempt) {
+        if (!isScheduleActive(view, generation)) return;
 
-                        // If tasks are already in the DOM (e.g. cached render), go immediately
-                        "  if (document.querySelector('.date-body .task')) {" +
-                        "    window.__shObserverActive = false;" +
-                        "    Android.onTasksReady();" +
-                        "    return;" +
-                        "  }" +
+        view.evaluateJavascript(
+                "Boolean(document.querySelector('.date-body .task'))",
+                ready -> {
+                    if (!isScheduleActive(view, generation)) return;
+                    if ("true".equals(ready) || attempt >= TIMETABLE_MAX_POLL_ATTEMPTS) {
+                        view.postDelayed(() -> {
+                            if (isScheduleActive(view, generation)) injectTimetableOverlay(view);
+                        }, 150);
+                    } else {
+                        view.postDelayed(
+                                () -> waitForTasksThenOverlay(view, generation, attempt + 1),
+                                TIMETABLE_POLL_INTERVAL_MS);
+                    }
+                });
+    }
 
-                        // Watch the whole document for subtree changes; fire as soon as any
-                        // .task element is inserted under .date-body.
-                        "  var target = document.querySelector('.date-body') || document.body;" +
-                        "  var obs = new MutationObserver(function(mutations) {" +
-                        "    if (document.querySelector('.date-body .task')) {" +
-                        "      obs.disconnect();" +
-                        "      clearTimeout(fallback);" +
-                        "      window.__shObserverActive = false;" +
-                        "      Android.onTasksReady();" +
-                        "    }" +
-                        "  });" +
-                        "  obs.observe(target, {childList:true, subtree:true});" +
+    /** Watches for week-arrow redraws requested by the injected timetable UI. */
+    private void monitorTimetableRebuild(WebView view, int generation) {
+        if (!isScheduleActive(view, generation)) return;
 
-                        // Fallback: fire after 8 s even if there are no .task elements
-                        "  var fallback = setTimeout(function(){" +
-                        "    obs.disconnect();" +
-                        "    window.__shObserverActive = false;" +
-                        "    Android.onTasksReady();" +
-                        "  }, 8000);" +
-                        "})();";
-        view.evaluateJavascript(js, null);
+        view.evaluateJavascript(
+                "(function(){var rebuild=window.__shTimetableNeedsRebuild===true;"
+                        + "window.__shTimetableNeedsRebuild=false;return rebuild;})()",
+                rebuild -> {
+                    if (!isScheduleActive(view, generation)) return;
+                    if ("true".equals(rebuild)) {
+                        waitForTasksThenOverlay(view, generation, 0);
+                    }
+                    view.postDelayed(
+                            () -> monitorTimetableRebuild(view, generation),
+                            TIMETABLE_POLL_INTERVAL_MS);
+                });
     }
 
     private void injectTimetableOverlay(WebView view) {
-        timetableOverlayActive = true;
-
+        if (!PortalUrlPolicy.isAuthenticatedPortalUrl(view.getUrl())) return;
         // language=JavaScript
         String js =
 
@@ -395,6 +388,9 @@ public class MainActivity extends AppCompatActivity {
                         "    var rawStyle   = t.getAttribute('style') || '';" +
                         "    var colorMatch = rawStyle.match(/background-color\\s*:\\s*([^;!]+)/);" +
                         "    var color      = colorMatch ? colorMatch[1].trim() : '#2f55a4';" +
+                        "    var colorProbe = document.createElement('span');" +
+                        "    colorProbe.style.color = color;" +
+                        "    color = colorProbe.style.color || '#2f55a4';" +
                         // Parse "13:00 - 15:40 (Tiết 7-9)"
                         "    var timeStart = '', timeEnd = '', period = '';" +
                         "    var tm = timeStr.match(/([\\d:]+)\\s*-\\s*([\\d:]+)\\s*\\(([^)]+)\\)/);" +
@@ -495,6 +491,12 @@ public class MainActivity extends AppCompatActivity {
 
                         "function getNum(dateStr){ var m=dateStr.match(/(\\d+)\\//); return m?m[1]:''; }" +
 
+                        "function esc(value) {" +
+                        "  return String(value == null ? '' : value)" +
+                        "    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')" +
+                        "    .replace(/\"/g,'&quot;').replace(/'/g,'&#39;');" +
+                        "}" +
+
                         "function renderPills(sel) {" +
                         "  var html = '<div class=\"sh-pills\" id=\"sh-pills\">';" +
                         "  dates.forEach(function(d, i){" +
@@ -504,7 +506,7 @@ public class MainActivity extends AppCompatActivity {
                         "    var cls    = 'sh-pill' + (has?' sh-has':'') + (today?' sh-today':'') + (isSelc?' sh-sel':'');" +
                         "    html += '<div class=\"'+cls+'\" data-idx=\"'+i+'\">';" +
                         "    html += '<span class=\"sh-dow\">'+DOW_LABELS[i]+'</span>';" +
-                        "    html += '<span class=\"sh-num\">'+getNum(d)+'</span>';" +
+                        "    html += '<span class=\"sh-num\">'+esc(getNum(d))+'</span>';" +
                         "    html += '<span class=\"sh-dot\"></span>';" +
                         "    html += '</div>';" +
                         "  });" +
@@ -520,15 +522,15 @@ public class MainActivity extends AppCompatActivity {
                         "  var html = '<div class=\"sh-schedule\">';" +
                         "  tasks.forEach(function(c){" +
                         "    html += '<div class=\"sh-block\">';" +
-                        "    html += '<div class=\"sh-time-col\"><span class=\"sh-t\">'+(c.timeStart||'')+'</span><span class=\"sh-t2\">'+(c.timeEnd||'')+'</span></div>';" +
-                        "    html += '<div class=\"sh-card\" style=\"background:'+c.color+'\">';" +
+                        "    html += '<div class=\"sh-time-col\"><span class=\"sh-t\">'+esc(c.timeStart)+'</span><span class=\"sh-t2\">'+esc(c.timeEnd)+'</span></div>';" +
+                        "    html += '<div class=\"sh-card\" style=\"background:'+esc(c.color)+'\">';" +
                         "    html += '<div class=\"sh-gloss\"></div><div class=\"sh-stripe\"></div>';" +
-                        "    html += '<div class=\"sh-subject\">'+c.subject+'</div>';" +
+                        "    html += '<div class=\"sh-subject\">'+esc(c.subject)+'</div>';" +
                         "    html += '<div class=\"sh-meta\">';" +
-                        "    if (c.period) html += '<span class=\"sh-badge\">⏱ '+c.period+'</span>';" +
-                        "    if (c.room)   html += '<span class=\"sh-badge\">📍 '+c.room+'</span>';" +
+                        "    if (c.period) html += '<span class=\"sh-badge\">⏱ '+esc(c.period)+'</span>';" +
+                        "    if (c.room)   html += '<span class=\"sh-badge\">📍 '+esc(c.room)+'</span>';" +
                         "    html += '</div>';" +
-                        "    if (c.teacher) html += '<div class=\"sh-teacher\">👤 '+c.teacher+'</div>';" +
+                        "    if (c.teacher) html += '<div class=\"sh-teacher\">👤 '+esc(c.teacher)+'</div>';" +
                         "    html += '</div></div>';" +
                         "  });" +
                         "  html += '</div>';" +
@@ -539,7 +541,7 @@ public class MainActivity extends AppCompatActivity {
                         "  if (!noDetailItems.length) return '';" +
                         "  var html = '<div class=\"sh-no-detail\">';" +
                         "  html += '<div class=\"sh-nd-title\">Lớp học phần (không có lịch chi tiết)</div>';" +
-                        "  noDetailItems.forEach(function(it){ html += '<div class=\"sh-nd-item\">'+it+'</div>'; });" +
+                        "  noDetailItems.forEach(function(it){ html += '<div class=\"sh-nd-item\">'+esc(it)+'</div>'; });" +
                         "  html += '</div>';" +
                         "  return html;" +
                         "}" +
@@ -608,10 +610,8 @@ public class MainActivity extends AppCompatActivity {
                         "      if (lichCanhan) {" +
                         "        lichCanhan.style.display = 'none';" +
                         "        overlay.remove();" +
-                        // Re-run the full overlay bootstrap by dispatching a custom event
-                        // that Java catches via the JavascriptInterface to re-inject.
-                        // Simpler: just call Android.rebuildTimetable() which is registered below.
-                        "        if (window.Android && Android.rebuildTimetable) Android.rebuildTimetable();" +
+                        // Signal the origin-checked native poller to re-scrape the new week.
+                        "        window.__shTimetableNeedsRebuild = true;" +
                         "      }" +
                         "    }, afterMs || 900);" +
                         "    return;" +
@@ -681,6 +681,7 @@ public class MainActivity extends AppCompatActivity {
     // injectTimetableOverlay() hides the grid and draws our custom UI over it.
 
     private void injectDarkMode(WebView view) {
+        if (!PortalUrlPolicy.isAuthenticatedPortalUrl(view.getUrl())) return;
         String css =
                 ":root{" +
                         "--dask-blue:#4F8EF7!important;" +
@@ -697,7 +698,6 @@ public class MainActivity extends AppCompatActivity {
                         "html,body{background:#0A0F1E!important;color:#EEF2FF!important;margin:0!important;padding:0!important;height:auto!important;min-height:100%!important}" +
                         ".chatbot-widget{display:none}" +
                         ".zoneTKBKhongLichChiTiet{display:none}" +
-                        ".lich-canhan{display:none}" +
                         ".news-search-form{display:none}" +
                         ".block-calendar{display:none}" +
                         ".tkb-khong-lich-chi-tiet{display:none}" +
@@ -852,17 +852,39 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onPause()  { super.onPause();  webView.onPause(); }
     @Override protected void onResume() { super.onResume(); webView.onResume(); }
 
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        webView.saveState(outState);
+        super.onSaveInstanceState(outState);
+    }
+
+    @Override
+    protected void onDestroy() {
+        cancelTimetableWork();
+        webView.stopLoading();
+        webView.setWebChromeClient(null);
+        webView.setWebViewClient(new WebViewClient());
+        webView.destroy();
+        super.onDestroy();
+    }
+
+    private void openExternal(Uri uri) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     // ─── WebView clients ─────────────────────────────────────────────────────
 
     private class SchoolWebViewClient extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            String url = request.getUrl().toString();
-            if (url.contains("login.microsoftonline.com") || url.contains("login.microsoft.com")) {
-                view.loadUrl(url);
-                return true;
-            }
-            return false;
+            if (!request.isForMainFrame()) return false;
+            if (PortalUrlPolicy.isTrustedInternalUrl(request.getUrl().toString())) return false;
+            openExternal(request.getUrl());
+            return true;
         }
 
         @Override
@@ -871,7 +893,7 @@ public class MainActivity extends AppCompatActivity {
             progressBar.setVisibility(View.VISIBLE);
             swipeRefresh.setRefreshing(false);
             // Page is reloading — reset overlay state so it gets rebuilt fresh
-            timetableOverlayActive = false;
+            cancelTimetableWork();
         }
 
         @Override
@@ -881,9 +903,7 @@ public class MainActivity extends AppCompatActivity {
             swipeRefresh.setRefreshing(false);
             CookieManager.getInstance().flush();
 
-            boolean onPortal = url.contains("iu.cmcu.edu.vn/congthongtin")
-                    && !url.contains("login.aspx")
-                    && !url.contains("microsoftonline.com");
+            boolean onPortal = PortalUrlPolicy.isAuthenticatedPortalUrl(url);
 
             if (onPortal && !isLoggedIn) {
                 isLoggedIn = true;
@@ -896,7 +916,7 @@ public class MainActivity extends AppCompatActivity {
                     bottomNav.setSelectedItemId(R.id.nav_home);
                     view.evaluateJavascript(JS_HOME, null);
                 }
-            } else if (!onPortal && url.contains("login")) {
+            } else if (!onPortal && PortalUrlPolicy.isTrustedInternalUrl(url)) {
                 // Reset on logout so the next login gets the home redirect again.
                 initialNavDone = false;
                 isLoggedIn = false;
@@ -904,21 +924,27 @@ public class MainActivity extends AppCompatActivity {
                 bottomNav.setSelectedItemId(R.id.nav_home);
             }
 
-            // Always apply the base dark-mode skin first
-            injectDarkMode(view);
+            if (onPortal) {
+                offlineView.setVisibility(View.GONE);
+                webView.setVisibility(View.VISIBLE);
+                injectDarkMode(view);
+            }
 
             // If the schedule tab is currently selected on the portal, wait for
             // the site's AJAX render to finish, then build the overlay.
             boolean onSchedule = onPortal &&
                     bottomNav.getSelectedItemId() == R.id.nav_schedule;
             if (onSchedule) {
-                waitForTasksThenOverlay(view);
+                int generation = beginTimetableWork();
+                waitForTasksThenOverlay(view, generation, 0);
+                monitorTimetableRebuild(view, generation);
             }
         }
 
         @Override
-        public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-            if (!isOnline()) showOffline();
+        public void onReceivedError(
+                WebView view, WebResourceRequest request, WebResourceError error) {
+            if (request.isForMainFrame() && !isOnline()) showOffline();
         }
     }
 
@@ -927,7 +953,8 @@ public class MainActivity extends AppCompatActivity {
         public void onProgressChanged(WebView view, int newProgress) {
             progressBar.setProgress(newProgress);
             progressBar.setVisibility(newProgress == 100 ? View.GONE : View.VISIBLE);
-            if (newProgress == 100) {
+            if (newProgress == 100
+                    && PortalUrlPolicy.isAuthenticatedPortalUrl(view.getUrl())) {
                 injectDarkMode(view);
             }
         }

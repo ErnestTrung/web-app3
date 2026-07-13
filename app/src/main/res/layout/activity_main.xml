@@ -3,8 +3,7 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg">
+    android:layout_height="match_parent">
 
     <!-- Progress bar at top -->
     <ProgressBar
@@ -30,7 +29,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <WebView
+        <com.schoolhub.app.AccessibleWebView
             android:id="@+id/webView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -56,14 +55,14 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="📡"
+            android:text="@string/offline_icon"
             android:textSize="48sp"
             android:layout_marginBottom="16dp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Không có kết nối mạng"
+            android:text="@string/offline_title"
             android:textColor="@color/text"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -72,7 +71,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Kiểm tra WiFi hoặc dữ liệu di động và thử lại"
+            android:text="@string/offline_message"
             android:textColor="@color/text2"
             android:textSize="14sp"
             android:gravity="center"
@@ -82,7 +81,7 @@
             android:id="@+id/retryBtn"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
-            android:text="Thử lại"
+            android:text="@string/retry"
             android:paddingStart="28dp"
             android:paddingEnd="28dp"
             android:backgroundTint="@color/accent"

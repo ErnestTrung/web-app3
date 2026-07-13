@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SchoolHub</string>
+    <string name="offline_icon">📡</string>
+    <string name="offline_title">Không có kết nối mạng</string>
+    <string name="offline_message">Kiểm tra WiFi hoặc dữ liệu di động và thử lại</string>
+    <string name="retry">Thử lại</string>
+    <string name="still_offline">Vẫn chưa có kết nối mạng</string>
+    <string name="login_required">Vui lòng đăng nhập trước</string>
+    <string name="no_app_for_link">Không tìm thấy ứng dụng để mở liên kết</string>
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_grades">Điểm</string>
+    <string name="nav_schedule">Lịch học</string>
+    <string name="nav_finance">Học phí</string>
+    <string name="nav_profile">Hồ sơ</string>
 </resources>
